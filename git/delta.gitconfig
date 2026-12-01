@@ -1,0 +1,36 @@
+# ╭──────────────────────────────────────────────────────────────╮
+# │  git + delta · included from ~/.gitconfig by mac_setup.sh    │
+# │  theme: ~/.config/git/catppuccin.gitconfig (catppuccin/delta)│
+# ╰──────────────────────────────────────────────────────────────╯
+[core]
+	pager = delta
+[interactive]
+	diffFilter = delta --color-only
+[delta]
+	features = catppuccin-mocha
+	navigate = true            # n / N jump between files
+	line-numbers = true
+	side-by-side = false       # toggle with: git -c delta.side-by-side=true diff
+	hyperlinks = true
+	true-color = always
+[merge]
+	conflictStyle = zdiff3
+[diff]
+	colorMoved = default
+	algorithm = histogram
+[init]
+	defaultBranch = main
+[pull]
+	rebase = false
+[push]
+	autoSetupRemote = true
+[fetch]
+	prune = true
+[rerere]
+	enabled = true
+[column]
+	ui = auto
+[branch]
+	sort = -committerdate
+[color]
+	ui = auto

@@ -1,0 +1,56 @@
+#!/bin/sh
+# net-ip · IP address for the prompt: the VPN one when a VPN is up, the LAN one otherwise
+#
+#   net-ip           192.168.1.20        or   10.8.0.2 vpn
+#   net-ip --lan     LAN address only if no VPN is up (used by Starship)
+#   net-ip --vpn     "<ip> vpn" only when a VPN is up, nothing otherwise (used by Starship)
+#   net-ip --tmux    coloured for the tmux status bar
+#   net-ip --raw     just the address
+#
+# A VPN is an interface whose name looks like a tunnel and that has an IPv4 address:
+# tun/tap (OpenVPN), wg (WireGuard), ppp, tailscale, nordlynx, proton, ipsec, zt …
+# Docker/bridge/veth interfaces are never counted.
+mode="${1:-plain}"; mode="${mode#--}"
+
+VPN_RE='^(tun|tap|wg|ppp|tailscale|nordlynx|proton|ipsec|vpn|zt|utun|mullvad|cscotun|gpd)'
+
+ipv4_list() {                    # "<iface> <ip>" for every global IPv4 address
+  if command -v ip >/dev/null 2>&1; then
+    ip -o -4 addr show scope global 2>/dev/null | awk '{ split($4, a, "/"); print $2, a[1] }'
+  else
+    ifconfig 2>/dev/null | awk '/^[a-z]/ { i = $1; sub(/:$/, "", i) } $1 == "inet" { sub(/addr:/, "", $2); print i, $2 }'
+  fi
+}
+
+vpn_ip() {
+  ipv4_list | awk -v re="$VPN_RE" '$1 ~ re && $2 !~ /^169\.254\./ { print $2; exit }'
+}
+
+lan_ip() {
+  dev=$(ip -4 route show default 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+  ip=""
+  if [ -n "$dev" ] && ! printf '%s' "$dev" | grep -Eq "$VPN_RE"; then
+    ip=$(ipv4_list | awk -v d="$dev" '$1 == d { print $2; exit }')
+  fi
+  if [ -z "$ip" ]; then          # full-tunnel VPN as default route: first physical NIC
+    ip=$(ipv4_list | awk -v re="$VPN_RE" '$1 !~ re && $1 !~ /^(docker|br-|veth|virbr|lxc|lxd|cni|flannel|cali|podman|lo)/ { print $2; exit }')
+  fi
+  printf '%s' "$ip"
+}
+
+vpn=$(vpn_ip)
+case "$mode" in
+  vpn) [ -n "$vpn" ] && printf '\363\260\246\235 %s vpn\n' "$vpn"; exit 0 ;;
+  lan) [ -z "$vpn" ] && lan=$(lan_ip) && [ -n "$lan" ] && printf '\357\202\254 %s\n' "$lan"; exit 0 ;;
+esac
+
+if [ -n "$vpn" ]; then ip=$vpn icon='\363\260\246\235' colour='#a6e3a1' tag=' vpn'
+else ip=$(lan_ip) icon='\357\202\254' colour='#89b4fa' tag=''
+fi
+[ -n "$ip" ] || { [ "$mode" = raw ] || printf 'offline'; exit 0; }
+
+case "$mode" in
+  raw)  printf '%s\n' "$ip" ;;
+  tmux) printf "#[fg=$colour]$icon %s%s  " "$ip" "$tag" ;;
+  *)    printf "$icon %s%s\n" "$ip" "$tag" ;;
+esac

@@ -1,0 +1,97 @@
+## ╭──────────────────────────────────────────────────────────────────────╮
+## │  GNU nano · ~/.config/nano/nanorc · Catppuccin Mocha                 │
+## │  needs Homebrew's nano (the /usr/bin/nano of macOS is pico)          │
+## │  reference: man nanorc                                               │
+## ╰──────────────────────────────────────────────────────────────────────╯
+
+## ── Interface ──────────────────────────────────────────────────────────
+# line numbers in the gutter
+set linenumbers
+# slim bar: file name, state, line/col, %
+set minibar
+# show I(ndent) M(ark) R(ecord) S(oftwrap) flags
+set stateflags
+# scrollbar on the right
+set indicator
+# always show the cursor position
+set constantshow
+# cursor visible in the file browser and help
+set showcursor
+# click to place the cursor, wheel to scroll
+set mouse
+# wrap long lines on screen (not in the file)
+set softwrap
+# …at word boundaries
+set atblanks
+# Alt-P shows tabs as » and spaces as ·
+set whitespace "»·"
+# Alt-] jumps to the matching bracket
+set matchbrackets "(<[{)>]}"
+
+## ── Editing ────────────────────────────────────────────────────────────
+set autoindent
+set tabsize 4
+set tabstospaces
+# no trailing spaces on wrapped lines
+set trimblanks
+# Home goes to the first non-blank character
+set smarthome
+# Ctrl-→ stops at word ends
+set afterends
+# Ctrl-K cuts from the cursor to end of line
+set cutfromcursor
+# Backspace/Delete erase the selection
+set zap
+# remember search/replace strings
+set historylog
+# reopen files at the last cursor position
+set positionlog
+
+## ── Colours (Catppuccin Mocha, #rgb = closest in the 256 palette) ─────
+##   mauve #caf · red #f8a · peach #fb8 · yellow #feb · green #aea
+##   teal #9ed · blue #8bf · lavender #bbf · text #cdf · overlay #678
+##   surface0 #334 · surface1 #445 · base #223
+set titlecolor      bold,#223,#caf
+set minicolor       #cdf,#334
+set statuscolor     bold,#223,#aea
+set errorcolor      bold,#223,#f8a
+set promptcolor     bold,#feb,#334
+set spotlightcolor  bold,#223,#feb
+set selectedcolor   #cdf,#445
+set scrollercolor   #caf
+set numbercolor     #678
+set keycolor        bold,#caf
+set functioncolor   #bbf
+
+## ── Syntax highlighting (all languages shipped with nano) ──────────────
+include "/opt/homebrew/share/nano/*.nanorc"
+
+# per-language indentation
+extendsyntax makefile   tabgives "	"
+extendsyntax yaml       tabgives "  "
+extendsyntax json       tabgives "  "
+extendsyntax javascript tabgives "  "
+extendsyntax html       tabgives "  "
+extendsyntax css        tabgives "  "
+
+## ── Mac-style shortcuts (the bottom help bar updates by itself) ────────
+##   ^S save · ^Q quit · ^F find · ^G next · ^B previous · ^R replace
+##   ^Z undo · ^Y redo · ^C copy · ^X cut · ^V paste · ^A select
+##   ^L go to line · ^P where am I · M-/ comment · Tab/S-Tab indent selection
+##   F1 help (^G is now "find next")
+bind ^S savefile     main
+bind ^Q exit         all
+bind ^F whereis      all
+bind ^G findnext     main
+bind ^B findprevious main
+bind ^R replace      main
+bind ^Z undo         main
+bind ^Y redo         main
+bind ^C copy         main
+bind ^X cut          main
+bind ^V paste        main
+bind ^A mark         main
+bind ^L gotoline     main
+bind ^P location     main
+bind M-/ comment     main
+bind ^O insert       main

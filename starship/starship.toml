@@ -1,0 +1,311 @@
+#  ╭──────────────────────────────────────────────────────────────────────────╮
+#  │  Starship prompt · Catppuccin Mocha · coloured text, no backgrounds      │
+#  │  docs: https://starship.rs/config/   ·  needs a Nerd Font                │
+#  ╰──────────────────────────────────────────────────────────────────────────╯
+#
+#  left : user · directory · project tools · docker · free disk · time · duration
+#  right: git branch/status · python + venv (only when active) · IP (VPN wins) · exit code
+
+"$schema" = "https://starship.rs/config-schema.json"
+
+palette = "catppuccin_mocha"
+add_newline = true
+command_timeout = 800
+scan_timeout = 30
+
+format = """
+[╭─](overlay0) \
+$os\
+$username\
+$hostname\
+$directory\
+$c\
+$cpp\
+$rust\
+$golang\
+$nodejs\
+$bun\
+$java\
+$kotlin\
+$dart\
+$swift\
+$lua\
+$julia\
+$docker_context\
+$kubernetes\
+$conda\
+${custom.disk}\
+$time\
+$cmd_duration\
+$jobs\
+$battery\
+$line_break\
+[╰─](overlay0)\
+$character"""
+
+right_format = """
+$git_branch\
+$git_status\
+$git_state\
+$python\
+${custom.vpn}\
+${custom.ip}\
+$status"""
+
+# ── OS / user / host ────────────────────────────────────────────────────────
+[os]
+disabled = false
+style = "fg:text"
+format = "[$symbol]($style)"
+
+[os.symbols]
+Macos = " "
+
+[username]
+show_always = true
+style_user = "fg:red bold"
+style_root = "fg:red bold underline"
+format = "[$user]($style) "
+
+[hostname]
+ssh_only = true
+style = "fg:maroon"
+format = "[@$hostname \U000f0318]($style) "
+
+# ── Directory ───────────────────────────────────────────────────────────────
+[directory]
+style = "fg:peach bold"
+read_only = " \U000f033e"
+read_only_style = "fg:red"
+format = "[ $path]($style)[$read_only]($read_only_style) "
+truncation_length = 4
+truncation_symbol = "…/"
+truncate_to_repo = true
+home_symbol = "~"
+
+[directory.substitutions]
+"personal_work" = "pw"
+
+# ── Git (right side) ────────────────────────────────────────────────────────
+[git_branch]
+symbol = " "
+style = "fg:yellow bold"
+format = "[$symbol$branch(:$remote_branch)]($style) "
+truncation_length = 24
+
+[git_status]
+style = "fg:yellow"
+format = "([$all_status$ahead_behind]($style))"
+conflicted = "\U000f0029${count} "
+ahead = "⇡${count} "
+behind = "⇣${count} "
+diverged = "⇕⇡${ahead_count}⇣${behind_count} "
+untracked = "?${count} "
+stashed = " ${count} "
+modified = "●${count} "
+staged = "✚${count} "
+renamed = "»${count} "
+deleted = "✖${count} "
+
+[git_state]
+style = "fg:red bold"
+format = "[\\($state( $progress_current/$progress_total)\\)]($style) "
+
+# ── Python (right side): only when a virtualenv is active ───────────────────
+[python]
+symbol = " "
+style = "fg:green"
+format = "[$symbol$version( \\($virtualenv\\))]($style) "
+detect_extensions = []
+detect_files = []
+detect_folders = []
+pyenv_version_name = false
+version_format = "${major}.${minor}"
+
+# ── Other languages (left side, only inside matching projects) ──────────────
+[c]
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[cpp]
+disabled = false
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[rust]
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[golang]
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[nodejs]
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[bun]
+symbol = "\U000f0cd3 "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[java]
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[kotlin]
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[dart]
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[swift]
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[lua]
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+[julia]
+symbol = " "
+style = "fg:green"
+format = "[$symbol($version)]($style) "
+
+# ── Containers / envs ───────────────────────────────────────────────────────
+[docker_context]            # shows the OrbStack context inside docker projects
+symbol = " "
+style = "fg:sapphire"
+format = "[$symbol$context]($style) "
+only_with_files = true
+
+[kubernetes]
+disabled = false
+symbol = "\U000f10fe "
+style = "fg:sapphire"
+format = "[$symbol$context( \\($namespace\\))]($style) "
+detect_files = ["k8s", "kustomization.yaml", "Chart.yaml"]
+
+[conda]
+symbol = "\U000f0e6d "
+style = "fg:sapphire"
+format = "[$symbol$environment]($style) "
+ignore_base = true
+
+# ── Free disk space (GB + %) · script: bin/disk-free → ~/.local/bin ─────────
+[custom.disk]
+command = "$HOME/.local/bin/disk-free"
+when = "test -x $HOME/.local/bin/disk-free"
+shell = ["sh"]
+style = "fg:teal"
+format = "([$output]($style) )"
+description = "Free space on the Data volume"
+
+# ── IP (right side): VPN address when a VPN is up, LAN address otherwise ────
+# script: bin/net-ip → ~/.local/bin · each module prints nothing when not relevant
+[custom.vpn]
+command = "$HOME/.local/bin/net-ip --vpn"
+when = "test -x $HOME/.local/bin/net-ip"
+shell = ["sh"]
+style = "fg:green bold"
+format = "([$output]($style) )"
+description = "VPN IPv4 address"
+
+[custom.ip]
+command = "$HOME/.local/bin/net-ip --lan"
+when = "test -x $HOME/.local/bin/net-ip"
+shell = ["sh"]
+style = "fg:blue"
+format = "([$output]($style) )"
+description = "LAN IPv4 address (hidden while a VPN is up)"
+
+# ── Time / duration / jobs / battery ────────────────────────────────────────
+[time]
+disabled = false
+time_format = "%R"
+style = "fg:lavender"
+format = "[ $time]($style) "
+
+[cmd_duration]
+min_time = 2_000
+show_milliseconds = false
+style = "fg:yellow"
+format = "[\U000f051b $duration]($style) "
+show_notifications = true
+min_time_to_notify = 45_000
+
+[jobs]
+symbol = " "
+style = "fg:teal bold"
+format = "[$symbol$number]($style) "
+
+[battery]
+format = "[$symbol$percentage]($style) "
+full_symbol = "\U000f0079 "
+charging_symbol = "\U000f0084 "
+discharging_symbol = "\U000f007e "
+
+[[battery.display]]
+threshold = 20
+style = "fg:red bold"
+
+[[battery.display]]
+threshold = 40
+style = "fg:peach"
+
+# ── Prompt character / exit status ──────────────────────────────────────────
+[character]
+success_symbol = " [❯](bold green)"
+error_symbol = " [❯](bold red)"
+vimcmd_symbol = " [❮](bold mauve)"
+
+[status]
+disabled = false
+symbol = "✘ "
+not_executable_symbol = " "
+not_found_symbol = "\U000f0349 "
+sigint_symbol = "\U000f0e28 "
+style = "fg:red bold"
+format = "[$symbol$status( $common_meaning)]($style)"
+map_symbol = true
+
+# ── Palette ─────────────────────────────────────────────────────────────────
+[palettes.catppuccin_mocha]
+rosewater = "#f5e0dc"
+flamingo = "#f2cdcd"
+pink = "#f5c2e7"
+mauve = "#cba6f7"
+red = "#f38ba8"
+maroon = "#eba0ac"
+peach = "#fab387"
+yellow = "#f9e2af"
+green = "#a6e3a1"
+teal = "#94e2d5"
+sky = "#89dceb"
+sapphire = "#74c7ec"
+blue = "#89b4fa"
+lavender = "#b4befe"
+text = "#cdd6f4"
+subtext1 = "#bac2de"
+subtext0 = "#a6adc8"
+overlay2 = "#9399b2"
+overlay1 = "#7f849c"
+overlay0 = "#6c7086"
+surface2 = "#585b70"
+surface1 = "#45475a"
+surface0 = "#313244"
+base = "#1e1e2e"
+mantle = "#181825"
+crust = "#11111b"

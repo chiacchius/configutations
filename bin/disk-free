@@ -1,0 +1,78 @@
+#!/bin/sh
+# disk-free · free space on the main volume, the same number Finder shows
+#
+# Finder counts "available" = really free + purgeable space (local Time Machine
+# snapshots, caches, iCloud files already uploaded) that macOS frees on demand.
+# That value comes from NSURLVolumeAvailableCapacityForImportantUsageKey; it takes
+# ~60 ms to read, so it is cached for 60 s (prompt and tmux stay fast).
+#
+#   disk-free            󰋊 156 GB · 32%         (like Finder)
+#   disk-free --real     󰋊 119 GB · 24%         (truly free right now, like df)
+#   disk-free --tmux     coloured for the tmux status bar (red < 10%, peach < 20%)
+#   disk-free --raw      156.0 32               (for scripts)
+#   disk-free [--…] PATH any other volume, e.g. /Volumes/USB
+mode=plain real=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --tmux|--raw|--plain) mode="${1#--}" ;;
+    --real) real=1 ;;
+    *) break ;;
+  esac
+  shift
+done
+vol="${1:-/System/Volumes/Data}"
+[ -d "$vol" ] || vol=/
+
+# ── bytes available / total ─────────────────────────────────────────────────
+from_df() { df -k "$vol" 2>/dev/null | awk 'NR == 2 { printf "%.0f %.0f\n", $4 * 1024, $2 * 1024 }'; }
+
+from_finder() {
+  osascript -l JavaScript - "$vol" <<'JS' 2>/dev/null
+ObjC.import("Foundation");
+function run(argv) {
+  var keys = ["NSURLVolumeAvailableCapacityForImportantUsageKey", "NSURLVolumeTotalCapacityKey"];
+  var v = $.NSURL.fileURLWithPath(argv[0]).resourceValuesForKeysError(keys, null);
+  var avail = ObjC.unwrap(v.objectForKey(keys[0])), total = ObjC.unwrap(v.objectForKey(keys[1]));
+  return (avail > 0 && total > 0) ? avail + " " + total : "";
+}
+JS
+}
+
+if [ "$real" = 1 ]; then
+  data=$(from_df)
+else
+  cache="${XDG_CACHE_HOME:-$HOME/.cache}/disk-free/$(printf '%s' "$vol" | tr '/' '_')"
+  refresh() {
+    d=$(from_finder); [ -n "$d" ] || d=$(from_df)
+    mkdir -p "$(dirname "$cache")" && printf '%s\n' "$d" > "$cache.$$" && mv -f "$cache.$$" "$cache"
+  }
+  if [ -f "$cache" ]; then
+    data=$(cat "$cache")
+    # stale (> 60 s)? answer with the cached value now, refresh in the background
+    if [ $(( $(date +%s) - $(stat -f %m "$cache") )) -ge 60 ]; then
+      ( refresh ) </dev/null >/dev/null 2>&1 &
+    fi
+  else
+    refresh; data=$(cat "$cache" 2>/dev/null)
+  fi
+fi
+
+set -- $data
+[ -n "$2" ] || exit 0
+
+# ── format (1 GB = 10^9 bytes, as Finder) ───────────────────────────────────
+eval "$(awk -v a="$1" -v t="$2" 'BEGIN {
+  g = a / 1e9
+  printf "gb=%s pct=%.0f\n", sprintf(g < 100 ? "%.1f" : "%.0f", g), a * 100 / t
+}')"
+
+if   [ "$pct" -lt 10 ]; then icon='\357\201\261'; colour='#f38ba8'   # warning
+elif [ "$pct" -lt 20 ]; then icon='\357\201\261'; colour='#fab387'
+else                         icon='\363\260\213\212'; colour='#89dceb' # 󰋊 disk
+fi
+
+case "$mode" in
+  raw)  printf '%s %s\n' "$gb" "$pct" ;;
+  tmux) printf "#[fg=$colour]$icon %s GB \302\267 %s%%  " "$gb" "$pct" ;;
+  *)    printf "$icon %s GB \302\267 %s%%\n" "$gb" "$pct" ;;
+esac

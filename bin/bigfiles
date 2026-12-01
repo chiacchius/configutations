@@ -1,0 +1,196 @@
+#!/bin/bash
+# ╭──────────────────────────────────────────────────────────────────────────╮
+# │  bigfiles · gli N file più pesanti del disco, con il loro percorso       │
+# │                                                                          │
+# │  bigfiles                 i 30 file più pesanti dell'intero disco        │
+# │  bigfiles -n 50           i primi 50                                     │
+# │  bigfiles ~/Library       solo dentro una cartella                       │
+# │  bigfiles -m 1G           considera solo file ≥ 1 GB (più veloce)        │
+# │  sudo bigfiles            anche le cartelle che il tuo utente non legge  │
+# │                                                                          │
+# │  Peso = spazio occupato davvero su disco: le immagini VM "sparse" e i    │
+# │  file iCloud tenuti solo nel cloud contano per ciò che occupano.         │
+# │  Gli hard link vengono contati una volta sola.                           │
+# ╰──────────────────────────────────────────────────────────────────────────╯
+set -o pipefail
+
+N=30
+MIN=100M
+ROOT=""
+
+usage() { sed -n '3,13p' "$0" | sed 's/^# │ \{0,1\}//; s/ *│$//'; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -n|--top)  N="$2"; shift ;;
+    -m|--min)  MIN="$2"; shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*)        echo "opzione sconosciuta: $1" >&2; usage; exit 1 ;;
+    *)         ROOT="$1" ;;
+  esac
+  shift
+done
+case "$N" in ''|*[!0-9]*) echo "-n vuole un numero" >&2; exit 1 ;; esac
+
+# whole disk = the Data volume (the system volume is sealed and read-only;
+# /Users, /Applications, /opt … are firmlinks into Data)
+DATA=/System/Volumes/Data
+if [ -z "$ROOT" ]; then
+  ROOT=$DATA; [ -d "$ROOT" ] || ROOT=/
+  LABEL="intero disco"
+else
+  ROOT=$(cd "$ROOT" 2>/dev/null && pwd -P) || { echo "cartella non trovata" >&2; exit 1; }
+  LABEL=$ROOT
+fi
+
+# size threshold → bytes (accepts 500M, 1G, 2.5G, 100k …)
+MIN_BYTES=$(awk -v s="$MIN" 'BEGIN {
+  u = toupper(substr(s, length(s))); n = s + 0
+  m = (u == "K") ? 1e3 : (u == "M") ? 1e6 : (u == "G") ? 1e9 : (u == "T") ? 1e12 : 1
+  printf "%.0f", n * m }')
+
+# ── colours (only on a terminal) ────────────────────────────────────────────
+if [ -t 1 ]; then
+  c() { printf '\033[38;2;%sm' "$1"; }
+  MAUVE=$(c "203;166;247"); PINK=$(c "245;194;231"); RED=$(c "243;139;168")
+  PEACH=$(c "250;179;135"); YELLOW=$(c "249;226;175"); GREEN=$(c "166;227;161")
+  TEAL=$(c "148;226;213"); SAPPH=$(c "116;199;236"); BLUE=$(c "137;180;250")
+  TEXT=$(c "205;214;244"); DIM=$(c "108;112;134"); SURF=$(c "69;71;90")
+  BOLD=$'\033[1m'; RESET=$'\033[0m'
+  COLS=$(tput cols 2>/dev/null || echo 120)
+else
+  MAUVE= PINK= RED= PEACH= YELLOW= GREEN= TEAL= SAPPH= BLUE= TEXT= DIM= SURF= BOLD= RESET=
+  COLS=200
+fi
+
+# home of the real user, also under sudo
+USER_HOME=$HOME
+[ -n "$SUDO_USER" ] && USER_HOME=$(dscl . -read "/Users/$SUDO_USER" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+
+# ── scan (background) + spinner ─────────────────────────────────────────────
+TMP=$(mktemp -d -t bigfiles)
+trap 'rm -rf "$TMP"; [ -t 2 ] && printf "\033[?25h" >&2' EXIT
+trap 'exit 130' INT TERM
+
+scan() {
+  if command -v fd >/dev/null 2>&1; then
+    fd --type f --hidden --no-ignore --one-file-system --absolute-path --show-errors \
+       --size "+$(printf '%s' "$MIN_BYTES")b" --print0 . "$ROOT" 2>"$TMP/err"
+  else
+    find -x "$ROOT" -type f -size "+$(( MIN_BYTES / 512 ))" -print0 2>"$TMP/err"
+  fi | xargs -0 stat -f $'%b\t%z\t%d:%i\t%N' > "$TMP/list" 2>>"$TMP/err"
+}
+
+START=$SECONDS
+scan &
+PID=$!
+if [ -t 2 ]; then
+  printf '\033[?25l' >&2
+  frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'; i=0
+  while kill -0 "$PID" 2>/dev/null; do
+    found=$(wc -l < "$TMP/list" 2>/dev/null | tr -d ' ')
+    printf '\r  %s%s%s scansione di %s… %s%ss · %s file ≥ %s%s ' \
+      "$MAUVE" "${frames:i++%10:1}" "$RESET" "$LABEL" "$DIM" "$((SECONDS - START))" "${found:-0}" "$MIN" "$RESET" >&2
+    sleep 0.15
+  done
+  printf '\r\033[2K\033[?25h' >&2
+fi
+wait "$PID"
+ELAPSED=$((SECONDS - START))
+DENIED=$(grep -ciE 'permission denied|operation not permitted' "$TMP/err" 2>/dev/null)
+
+# ── report ──────────────────────────────────────────────────────────────────
+sort -t $'\t' -k1,1nr "$TMP/list" | awk -F '\t' \
+  -v n="$N" -v cols="$COLS" -v data="$DATA" -v home="$USER_HOME" -v root="$ROOT" -v label="$LABEL" \
+  -v elapsed="$ELAPSED" -v denied="${DENIED:-0}" -v minlabel="$MIN" -v minbytes="$MIN_BYTES" -v isroot="$(id -u)" \
+  -v MAUVE="$MAUVE" -v PINK="$PINK" -v RED="$RED" -v PEACH="$PEACH" -v YELLOW="$YELLOW" \
+  -v GREEN="$GREEN" -v TEAL="$TEAL" -v SAPPH="$SAPPH" -v BLUE="$BLUE" -v TEXT="$TEXT" \
+  -v DIM="$DIM" -v SURF="$SURF" -v BOLD="$BOLD" -v RESET="$RESET" '
+
+function human(b,   u, i) {               # decimal units like Finder, Italian comma
+  split("B KB MB GB TB PB", u, " "); i = 1
+  while (b >= 1000 && i < 6) { b /= 1000; i++ }
+  s = (i == 1) ? sprintf("%d %s", b, u[i]) : sprintf((b < 10 ? "%.2f %s" : b < 100 ? "%.1f %s" : "%.0f %s"), b, u[i])
+  sub(/\./, ",", s); return s
+}
+function kind(path, name,   ext, l) {      # sets K_ICON, K_COL, K_NAME
+  l = tolower(name); ext = l; sub(/^.*\./, "", ext); if (ext == l) ext = ""
+  if (l ~ /^(sleepimage|swapfile[0-9]*)$/ || path ~ /^\/private\/var\/vm\//) { K_ICON="󰒓"; K_COL=RED; K_NAME="sistema" }
+  else if (path ~ /\/Caches?\// || ext == "cache") { K_ICON="󰃨"; K_COL=TEAL; K_NAME="cache" }
+  else if (path ~ /\.app\//)                                   { K_ICON="󰀻";   K_COL=MAUVE;  K_NAME="app" }
+  else if (ext ~ /^(mp4|mov|mkv|avi|m4v|webm|wmv|flv|mts|m2ts)$/) { K_ICON="󰕧"; K_COL=PEACH;  K_NAME="video" }
+  else if (ext ~ /^(dmg|iso|img|qcow2|vmdk|vdi|vhdx?|hdd|raw|sparseimage|asif|ipsw|esd|wim)$/) { K_ICON="󰋊"; K_COL=SAPPH; K_NAME="disco/VM" }
+  else if (ext ~ /^(zip|tar|gz|tgz|xz|7z|rar|bz2|zst|pkg|xip|apk|aab)$/) { K_ICON="󰗄"; K_COL=YELLOW; K_NAME="archivio" }
+  else if (ext ~ /^(mp3|wav|flac|aac|m4a|aiff?|ogg|alac|caf)$/) { K_ICON="󰎈"; K_COL=PINK;   K_NAME="audio" }
+  else if (ext ~ /^(jpe?g|png|heic|tiff?|psd|cr2|cr3|nef|arw|dng|gif|webp|exr)$/) { K_ICON="󰋩"; K_COL=MAUVE; K_NAME="immagine" }
+  else if (ext ~ /^(pdf|docx?|pptx?|xlsx?|key|pages|numbers|epub)$/) { K_ICON="󰈙"; K_COL=BLUE; K_NAME="documento" }
+  else if (ext ~ /^(bin|safetensors|gguf|pt|pth|ckpt|onnx|h5|db|sqlite3?|parquet|csv|npy|npz|pcap(ng)?|log|json|dat)$/ || l ~ /\.db-wal$/) { K_ICON="󰆼"; K_COL=GREEN; K_NAME="dati" }
+  else                                                         { K_ICON="󰈔";  K_COL=TEXT;   K_NAME="altro" }
+}
+function fit(s, w,   l) {                 # shorten in the middle: /Users/…/very/long/file
+  l = length(s); if (l <= w) return s
+  return substr(s, 1, int(w * 0.35)) "…" substr(s, l - (w - int(w * 0.35) - 2))
+}
+
+{
+  if (seen[$3]++) next                     # hard links: count each inode once
+  if (shown >= n) { more++; next }
+  shown++
+  alloc[shown] = $1 * 512; logical[shown] = $2
+  p = $4; if (index(p, data "/") == 1) p = substr(p, length(data) + 1)   # /System/Volumes/Data/Users → /Users
+  path[shown] = p
+  if (alloc[shown] > max) max = alloc[shown]
+  total += alloc[shown]
+}
+
+END {
+  sub(/^\/System\/Volumes\/Data/, "", label)
+  h = home; sub(/^\/System\/Volumes\/Data/, "", h)
+  printf "\n%s╭─%s %s%s󰍉  I %d file più pesanti%s %s· %s%s\n", MAUVE, RESET, BOLD, PINK, shown, RESET, DIM, label, RESET
+  minlabel = human(minbytes)
+  printf "%s│%s  %s %ds · solo file ≥ %s · peso = spazio occupato su disco%s\n%s│%s\n", MAUVE, RESET, DIM, elapsed, minlabel, RESET, MAUVE, RESET
+
+  if (shown == 0) {
+    printf "%s╰─%s nessun file ≥ %s trovato.\n\n", MAUVE, RESET, minlabel; exit
+  }
+
+  barw = 16
+  pathw = cols - 4 - 10 - barw - 3 - 4 - 4
+  if (pathw < 30) pathw = 30
+  printf "%s│%s  %s%3s  %9s  %-*s  %-2s %s%s\n", MAUVE, RESET, DIM, "#", "PESO", barw, "", "", "PERCORSO", RESET
+
+  for (i = 1; i <= shown; i++) {
+    p = path[i]; if (h != "" && index(p, h "/") == 1) p = "~" substr(p, length(h) + 1)
+    name = p; sub(/^.*\//, "", name)
+    kind(path[i], name); cat[K_NAME] += alloc[i]; catcol[K_NAME] = K_COL; caticon[K_NAME] = K_ICON
+
+    full = int(alloc[i] / max * barw + 0.5); if (full < 1) full = 1
+    bar = ""; for (b = 1; b <= barw; b++) bar = bar (b <= full ? "█" : "░")
+
+    p = fit(p, pathw)
+    dir = p; sub(/[^\/]*$/, "", dir); file = substr(p, length(dir) + 1)
+
+    rank = (i <= 3) ? YELLOW BOLD : DIM
+    note = ""
+    if (logical[i] > alloc[i] * 2 && logical[i] - alloc[i] > 1e9) note = DIM " (nominale " human(logical[i]) ")" RESET
+
+    printf "%s│%s  %s%3d%s  %s%9s%s  %s%s%s  %s%s%s %s%s%s%s%s%s%s\n", MAUVE, RESET, rank, i, RESET, \
+      BOLD, human(alloc[i]), RESET, K_COL, bar, RESET, K_COL, K_ICON, RESET, DIM, dir, RESET, BOLD TEXT, file, RESET, note
+  }
+
+  printf "%s│%s\n%s│%s  %sTotale dei %d file:%s %s%s%s", MAUVE, RESET, MAUVE, RESET, DIM, shown, RESET, BOLD GREEN, human(total), RESET
+  if (more) printf "  %s(+%d altri file ≥ %s non mostrati)%s", DIM, more, minlabel, RESET
+  printf "\n%s│%s  ", MAUVE, RESET
+  # categories, biggest first
+  nk = 0; for (k in cat) keys[++nk] = k
+  for (a = 1; a <= nk; a++) for (b = a + 1; b <= nk; b++) if (cat[keys[b]] > cat[keys[a]]) { t = keys[a]; keys[a] = keys[b]; keys[b] = t }
+  for (a = 1; a <= nk; a++) printf "%s%s %s %s%s   ", catcol[keys[a]], caticon[keys[a]], keys[a], human(cat[keys[a]]), RESET
+  printf "\n"
+
+  if (denied > 0) {
+    if (isroot != 0)
+      printf "%s│%s\n%s╰─%s %s󰌾 %d cartelle non leggibili:%s rilancia con %ssudo bigfiles%s per un\047analisi completa.\n\n", MAUVE, RESET, MAUVE, RESET, YELLOW, denied, RESET, BOLD, RESET
+    else
+      printf "%s│%s\n%s╰─%s %s󰌾 %d cartelle protette da macOS:%s dai al terminale l\047\"Accesso completo al disco\" in\n   Impostazioni di Sistema › Privacy e sicurezza, poi rilancia.\n\n", MAUVE, RESET, MAUVE, RESET, YELLOW, denied, RESET
+  } else printf "%s╰─%s %s✔ analisi completa%s\n\n", MAUVE, RESET, GREEN, RESET
+}'

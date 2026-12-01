@@ -1,0 +1,40 @@
+#!/bin/sh
+# disk-free · free space on a filesystem (default: /), in GB (10^9 bytes) and %
+#
+#   disk-free            󰋊 117 GB · 24%
+#   disk-free --tmux     coloured for the tmux status bar (red < 10%, peach < 20%)
+#   disk-free --raw      117 24                 (for scripts)
+#   disk-free [--…] PATH any other mount point, e.g. /home or /mnt/data
+#
+# "Free" = space available to your user (df "Avail"), so the blocks ext4 keeps
+# reserved for root are not counted, exactly like `df -h`.
+mode=plain
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --tmux|--raw|--plain) mode="${1#--}" ;;
+    --real) ;;                                 # accepted for compatibility with macOS
+    *) break ;;
+  esac
+  shift
+done
+vol="${1:-/}"
+[ -e "$vol" ] || vol=/
+
+set -- $(df -P -B1 "$vol" 2>/dev/null | awk 'NR == 2 { print $4, $2 }')
+[ -n "$2" ] && [ "$2" -gt 0 ] 2>/dev/null || exit 0
+
+eval "$(awk -v a="$1" -v t="$2" 'BEGIN {
+  g = a / 1e9
+  printf "gb=%s pct=%.0f\n", sprintf(g < 100 ? "%.1f" : "%.0f", g), a * 100 / t
+}')"
+
+if   [ "$pct" -lt 10 ]; then icon='\357\201\261'; colour='#f38ba8'
+elif [ "$pct" -lt 20 ]; then icon='\357\201\261'; colour='#fab387'
+else                         icon='\363\260\213\212'; colour='#89dceb'
+fi
+
+case "$mode" in
+  raw)  printf '%s %s\n' "$gb" "$pct" ;;
+  tmux) printf "#[fg=$colour]$icon %s GB \302\267 %s%%  " "$gb" "$pct" ;;
+  *)    printf "$icon %s GB \302\267 %s%%\n" "$gb" "$pct" ;;
+esac

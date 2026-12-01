@@ -1,0 +1,62 @@
+# ╭──────────────────────────────────────────────────────────────────────╮
+# │  Ghostty  ·  ~/.config/ghostty/config  ·  Catppuccin Mocha / Latte   │
+# │  Linux: shortcuts use Ctrl+Shift (Ghostty's Linux convention)        │
+# │  reload: Ctrl+Shift+,   options: ghostty +show-config --default --docs│
+# ╰──────────────────────────────────────────────────────────────────────╯
+
+# ── Look ───────────────────────────────────────────────────────────────
+theme = dark:Catppuccin Mocha,light:Catppuccin Latte
+font-family = FiraCode Nerd Font
+font-size = 12
+adjust-cell-height = 8%
+font-feature = calt
+font-feature = liga
+font-feature = ss01
+font-feature = ss05
+
+background-opacity = 0.92
+# blur behind the window (KDE Plasma; ignored elsewhere)
+background-blur = 20
+unfocused-split-opacity = 0.85
+window-padding-x = 12
+window-padding-y = 10
+window-padding-balance = true
+
+cursor-style = bar
+cursor-style-blink = true
+mouse-hide-while-typing = true
+
+# ── Window ─────────────────────────────────────────────────────────────
+window-decoration = auto
+window-save-state = always
+window-width = 140
+window-height = 40
+
+# ── Behaviour ──────────────────────────────────────────────────────────
+shell-integration = zsh
+shell-integration-features = cursor,sudo,title
+copy-on-select = clipboard
+clipboard-paste-protection = true
+confirm-close-surface = false
+scrollback-limit = 50000000
+link-url = true
+
+# Drop-down terminal from anywhere: Ctrl+` (Wayland compositors with
+# layer-shell + global shortcuts portal, e.g. GNOME 48+/KDE; ignored elsewhere)
+quick-terminal-position = top
+quick-terminal-animation-duration = 0.15
+keybind = global:ctrl+grave_accent=toggle_quick_terminal
+
+# ── Splits (tmux-like, without tmux) ───────────────────────────────────
+keybind = ctrl+shift+d=new_split:right
+keybind = ctrl+shift+s=new_split:down
+keybind = ctrl+alt+left=goto_split:left
+keybind = ctrl+alt+right=goto_split:right
+keybind = ctrl+alt+up=goto_split:up
+keybind = ctrl+alt+down=goto_split:down
+keybind = ctrl+shift+enter=toggle_split_zoom
+keybind = ctrl+shift+e=equalize_splits
+
+# ── Misc ───────────────────────────────────────────────────────────────
+keybind = ctrl+shift+k=clear_screen
+keybind = ctrl+shift+r=reload_config

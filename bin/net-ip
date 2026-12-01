@@ -1,0 +1,47 @@
+#!/bin/sh
+# net-ip · IP address for the prompt: the VPN one when a VPN is up, the LAN one otherwise
+#
+#   net-ip           \357\202\254 192.168.50.164      or   \363\260\246\235 10.8.0.2 (vpn)
+#   net-ip --lan     LAN address only if no VPN is up (used by Starship)
+#   net-ip --vpn     "<ip> vpn" only when a VPN is up, nothing otherwise (used by Starship)
+#   net-ip --tmux    coloured for the tmux status bar
+#   net-ip --raw     just the address
+#
+# A VPN is any tunnel interface (utun/ppp/ipsec/tun/tap/wg) that has an IPv4 address:
+# OpenVPN, WireGuard, Tailscale, Cisco, the built-in macOS VPN … The utun interfaces
+# macOS creates on its own (iCloud, Continuity) only have IPv6 and are ignored.
+mode="${1:-plain}"; mode="${mode#--}"
+
+vpn_ip() {
+  ifconfig 2>/dev/null | awk '
+    /^[a-z]/ { ifc = $1; sub(/:$/, "", ifc) }
+    $1 == "inet" && ifc ~ /^(utun|ppp|ipsec|tun|tap|wg)/ && $2 !~ /^169\.254\./ { print $2; exit }'
+}
+
+lan_ip() {
+  ifc=$(route -n get default 2>/dev/null | awk '/interface:/ { print $2 }')
+  ip=$(ipconfig getifaddr "${ifc:-en0}" 2>/dev/null)
+  if [ -z "$ip" ]; then                       # full-tunnel VPN or no default route
+    for i in en0 en1 en2 en3 en4 en5 en6 en7 en8; do
+      ip=$(ipconfig getifaddr "$i" 2>/dev/null) && [ -n "$ip" ] && break
+    done
+  fi
+  printf '%s' "$ip"
+}
+
+vpn=$(vpn_ip)
+case "$mode" in
+  vpn) [ -n "$vpn" ] && printf '\363\260\246\235 %s vpn\n' "$vpn"; exit 0 ;;
+  lan) [ -z "$vpn" ] && lan=$(lan_ip) && [ -n "$lan" ] && printf '\357\202\254 %s\n' "$lan"; exit 0 ;;
+esac
+
+if [ -n "$vpn" ]; then ip=$vpn icon='\363\260\246\235' colour='#a6e3a1' tag=' vpn'
+else ip=$(lan_ip) icon='\357\202\254' colour='#89b4fa' tag=''
+fi
+[ -n "$ip" ] || { [ "$mode" = raw ] || printf 'offline'; exit 0; }
+
+case "$mode" in
+  raw)  printf '%s\n' "$ip" ;;
+  tmux) printf "#[fg=$colour]$icon %s%s  " "$ip" "$tag" ;;
+  *)    printf "$icon %s%s\n" "$ip" "$tag" ;;
+esac
